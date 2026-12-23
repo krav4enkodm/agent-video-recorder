@@ -1,6 +1,6 @@
 {
   "name": "agent-video-recorder",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Record polished demo videos of web apps from Playwright scripts, built for AI coding agents.",
   "keywords": [
     "playwright",
