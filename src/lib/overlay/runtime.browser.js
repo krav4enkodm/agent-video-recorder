@@ -46,7 +46,6 @@
   const STYLE = `
     :host { all: initial; }
     .layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-    .layer[hidden] { display: none; }
     .layer * { pointer-events: none; }
     .cursor { position: absolute; left: 0; top: 0; will-change: transform; }
     .highlight { position: absolute; box-sizing: border-box; opacity: 0; }
@@ -72,18 +71,41 @@
     if (!host) {
       host = document.createElement('div')
       host.setAttribute('data-agent-video-recorder', '')
+      // A manual popover sits in the top layer, so modal dialogs, popovers and
+      // fullscreen elements can't cover it the way they cover any z-index.
+      host.popover = 'manual'
       host.style.cssText =
-        'position:fixed;inset:0;pointer-events:none;z-index:2147483647;'
+        'position:fixed;inset:0;pointer-events:none;z-index:2147483647;' +
+        'width:auto;height:auto;max-width:none;max-height:none;margin:0;' +
+        'padding:0;border:0;background:transparent;overflow:visible;'
       const shadow = host.attachShadow({ mode: 'closed' })
       const style = document.createElement('style')
       style.textContent = STYLE
       layer = document.createElement('div')
       layer.className = 'layer'
-      layer.hidden = !visible
       shadow.append(style, layer)
+      document.addEventListener('beforetoggle', onPageTopLayerChange, true)
+      document.addEventListener('fullscreenchange', raiseHost)
     }
     // Frameworks that re-render <html> can drop the host; re-attach it.
     root.appendChild(host)
+    if (visible) host.showPopover()
+  }
+
+  /** The top layer paints in the order elements entered it; re-entering puts the host last. */
+  function raiseHost() {
+    if (!visible || !host || !host.isConnected) return
+    if (host.matches(':popover-open')) host.hidePopover()
+    host.showPopover()
+  }
+
+  /** @param {Event} event */
+  function onPageTopLayerChange(event) {
+    if (event.target === host) return
+    if (!(event instanceof ToggleEvent) || event.newState !== 'open') return
+    // beforetoggle fires before the element enters the top layer; the microtask
+    // runs after it has, and before the next frame is painted.
+    queueMicrotask(raiseHost)
   }
 
   /** @param {HighlightStyle} style */
@@ -178,13 +200,13 @@
       config = nextConfig
       cursorAt = point
       visible = true
-      if (layer) layer.hidden = false
+      raiseHost()
       renderCursor()
     },
 
     hide() {
       visible = false
-      if (layer) layer.hidden = true
+      if (host && host.matches(':popover-open')) host.hidePopover()
     },
 
     /**
