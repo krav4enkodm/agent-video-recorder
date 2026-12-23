@@ -1,7 +1,7 @@
 {
   "name": "agent-video-recorder",
   "description": "Record polished MP4 walkthroughs of web apps (smooth cursor, click effects, highlights, captions) with the record-video skill, which runs the agent-video-recorder CLI through npx.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": {
     "name": "Dmytro Kravchenko"
   },
