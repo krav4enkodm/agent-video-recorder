@@ -9,6 +9,20 @@ import type { RecorderOptions } from './options'
 const FIXTURE = path.resolve(__dirname, '../../test/fixtures/demo-app.html')
 const FIXTURE_URL = `file://${FIXTURE}`
 
+/** The painted RGB colour at a viewport point, read from a screenshot. */
+async function pixelAt(page: Page, point: { x: number; y: number }) {
+  const png = await page.screenshot({
+    clip: { x: Math.round(point.x), y: Math.round(point.y), width: 1, height: 1 },
+  })
+  return page.evaluate(async (base64) => {
+    const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob()
+    const context = new OffscreenCanvas(1, 1).getContext('2d')
+    if (!context) throw new Error('No 2D canvas context')
+    context.drawImage(await createImageBitmap(blob), 0, 0)
+    return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+  }, png.toString('base64'))
+}
+
 describe('Recorder actions (Chromium + ffmpeg)', () => {
   let browser: Browser
   let page: Page
@@ -76,6 +90,29 @@ describe('Recorder actions (Chromium + ffmpeg)', () => {
       state.cursor ?? { x: 0, y: 0 },
     )
     expect(hitId).toBe('name')
+  })
+
+  it('draws the cursor above a modal dialog opened during the recording', async () => {
+    await page.evaluate(() => {
+      const style = document.createElement('style')
+      style.textContent = 'dialog::backdrop { background: rgb(0, 0, 255); }'
+      const dialog = document.createElement('dialog')
+      dialog.innerHTML = '<button type="button">Inside the dialog</button>'
+      document.head.append(style)
+      document.body.append(dialog)
+    })
+    const red = 'rgb(255, 0, 0)'
+    const rec = await startRecording({
+      cursor: { size: 60, color: red, outline: red },
+    })
+    await page.evaluate(() => document.querySelector('dialog')?.showModal())
+    await rec.hover(page.getByRole('button', { name: 'Inside the dialog' }))
+
+    const { cursor } = await inspect()
+    if (!cursor) throw new Error('No cursor drawn')
+    // Inside the arrow's fill, below and right of its tip.
+    const insideArrow = { x: cursor.x + 15, y: cursor.y + 37 }
+    expect(await pixelAt(page, insideArrow)).toEqual([255, 0, 0])
   })
 
   it('restores the layer at the same cursor position after a navigation', async () => {
